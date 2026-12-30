@@ -1,13 +1,6 @@
 // src/screens/HikeDetail.tsx
 import { JSX, useCallback, useEffect, useState } from "react"
-import {
-  View,
-  ScrollView,
-  Image,
-  ActivityIndicator,
-  TouchableOpacity,
-  Platform,
-} from "react-native"
+import { View, ScrollView, ActivityIndicator, TouchableOpacity, Platform } from "react-native"
 import { RouteProp, useNavigation, useRoute, NavigationProp } from "@react-navigation/native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
@@ -139,7 +132,11 @@ export default function HikeDetail(): JSX.Element {
 
       <ScrollView
         scrollEnabled={scrollEnabled}
-        contentContainerStyle={themed({ padding: 16, paddingTop: (insets.top ?? 0) + 64, paddingBottom: 32 })}
+        contentContainerStyle={themed({
+          padding: 16,
+          paddingTop: (insets.top ?? 0) + 64,
+          paddingBottom: 32,
+        })}
       >
         <Text weight="bold" style={themed({ fontSize: 20, marginBottom: 8 })}>
           {ACTIVITY_TYPE_ICON[(hike?.type as ActivityType) ?? "other"] ?? "🏔️"}{" "}
