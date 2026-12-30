@@ -1,4 +1,5 @@
 import { View } from "react-native"
+
 import { Text } from "@/components/Text"
 import { useAppTheme } from "@/theme/context"
 
@@ -70,15 +71,11 @@ export default function ElevationProfile({ profile, height = 120 }: ElevationPro
         })}
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
-        <Text style={themed({ fontSize: 10, color: colors.textDim })}>
-          {Math.round(minElev)} m
-        </Text>
+        <Text style={themed({ fontSize: 10, color: colors.textDim })}>{Math.round(minElev)} m</Text>
         <Text style={themed({ fontSize: 10, color: colors.textDim })}>
           {(totalDist / 1000).toFixed(1)} km
         </Text>
-        <Text style={themed({ fontSize: 10, color: colors.textDim })}>
-          {Math.round(maxElev)} m
-        </Text>
+        <Text style={themed({ fontSize: 10, color: colors.textDim })}>{Math.round(maxElev)} m</Text>
       </View>
     </View>
   )
