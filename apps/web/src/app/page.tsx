@@ -67,9 +67,7 @@ export default function HomePage() {
             </Link>
 
             <Link
-              href={`/u/${encodeURIComponent(
-                (user.email || "").replace(/@/g, ".")
-              )}`}
+              href={`/u/${user.uid}`}
               className="text-primary hover:underline self-center"
             >
               My Profile

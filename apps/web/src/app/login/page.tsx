@@ -13,6 +13,7 @@ export default function LoginPage() {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         setUser(currentUser); // ✅ No TypeScript error now
+        createUserProfile(currentUser).catch((err) => console.error("Error creating profile:", err));
         router.push("/"); // ✅ Redirect after login
       }
       setLoading(false);
@@ -26,7 +27,6 @@ export default function LoginPage() {
     try {
       const user = await signInWithGoogle();
       if (user) {
-        await createUserProfile(user); // ✅ Ensure user profile is created
         setUser(user); // ✅ Correctly set user
         router.push("/");
       }
@@ -44,7 +44,6 @@ export default function LoginPage() {
 
     // If redirect is used, onAuthStateChanged will finish it.
     if (user) {
-      await createUserProfile(user);
       setUser(user);
       router.push("/");
     }

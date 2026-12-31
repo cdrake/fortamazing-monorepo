@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, User, sendSignInLinkToEmail, ActionCodeSettings, sendEmailVerification, FacebookAuthProvider, signInWithRedirect } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, User, sendSignInLinkToEmail, ActionCodeSettings, sendEmailVerification, updateProfile, FacebookAuthProvider, signInWithRedirect } from "firebase/auth";
 import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, getDoc, query, where, setDoc, updateDoc, orderBy, limit, serverTimestamp } from "firebase/firestore";
 import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 export type { UserProfile } from "@fortamazing/lib/types";
@@ -194,14 +194,13 @@ const deletePost = async (postId: string, imageUrl: string) => {
 // Get user role from Firestore
 const getUserRole = async (user: User | null): Promise<string> => {
   if (!user) {
-    console.log('no user specified');
     return '';
   }
 
   const userRef = doc(db, "users", user.uid);
   const userSnap = await getDoc(userRef);
 
-  return userSnap.exists() ? userSnap.data().role : 'user';
+  return userSnap.data()?.role ?? 'user';
 };
 
 // Define action settings for the email link
@@ -255,48 +254,41 @@ const authCheck = async () => {
   }
 };
 
-// Convert email to URL-safe format
-export const encodeEmailAsUsername = (email: string) => {
-  return encodeURIComponent(email.replace(/@/g, "_at_"));
-};
-
-// Fetch user by encoded email or username
-export const getUserByUsername = async (username: string) => {
-  const q = query(collection(db, "users"), where("username", "==", username));
-  const querySnapshot = await getDocs(q);
-  return querySnapshot.empty ? null : querySnapshot.docs[0].data();
-};
-
-// Automatically create user profile with encoded email as username
+// Runs on every sign-in. Anyone can read these docs, so the email must not end up here or in the username.
 export const createUserProfile = async (user: User) => {
-  if (!user.email) throw new Error("User email is required");
+  const userRef = doc(db, "users", user.uid);
+  const existing = await getDoc(userRef);
+  if (existing.data()?.username) return;
 
-  const sanitizedUsername = user.email.replace(/@/g, ".");
-
-  const userRef = doc(db, "users", sanitizedUsername);
-
-  await setDoc(userRef, {
-    uid: user.uid,
-    username: sanitizedUsername,
-    email: user.email,
-    displayName: user.displayName || "",
-    photoURL: user.photoURL || "/default-avatar.png",
-  });
-
-  return sanitizedUsername;
+  await setDoc(
+    userRef,
+    {
+      uid: user.uid,
+      username: `hiker-${user.uid.slice(0, 8).toLowerCase()}`,
+      displayName: user.displayName || "",
+      photoURL: user.photoURL || "",
+      ...existing.data(),
+    },
+    { merge: true },
+  );
 };
 
-// Allow users to update their username
 const updateUsername = async (userId: string, newUsername: string) => {
-  const q = query(collection(db, "users"), where("username", "==", newUsername));
-  const querySnapshot = await getDocs(q);
-
-  if (!querySnapshot.empty) {
+  const username = newUsername.trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
+    throw new Error("Use 3 to 30 letters, numbers, dots, dashes or underscores.");
+  }
+  const ownerId = await getUserUID(username);
+  if (ownerId && ownerId !== userId) {
     throw new Error("Username already taken");
   }
 
-  const userRef = doc(db, "users", userId);
-  await updateDoc(userRef, { username: newUsername.toLowerCase() });
+  await setDoc(doc(db, "users", userId), { username }, { merge: true });
+};
+
+const updateDisplayName = async (user: User, displayName: string) => {
+  await updateProfile(user, { displayName });
+  await setDoc(doc(db, "users", user.uid), { displayName }, { merge: true });
 };
 
 const updateProfilePicture = async (userId: string, file: File): Promise<string> => {
@@ -305,53 +297,18 @@ const updateProfilePicture = async (userId: string, file: File): Promise<string>
   const newPhotoURL = await getDownloadURL(storageRef);
 
   const userRef = doc(db, "users", userId);
-  await updateDoc(userRef, { photoURL: newPhotoURL });
+  await setDoc(userRef, { photoURL: newPhotoURL }, { merge: true });
 
   return newPhotoURL;
 };
 
-// Get UID from username
-export const getUserUID = async (username: string): Promise<string | null> => {
-  try {
-    const usersRef = collection(db, "users");
-    const q = query(usersRef, where("username", "==", username));
-    const querySnapshot = await getDocs(q);
+// Accepts a username or a uid, so links work before someone has picked a username.
+export const getUserUID = async (usernameOrUid: string): Promise<string | null> => {
+  const byName = await getDocs(query(collection(db, "users"), where("username", "==", usernameOrUid)));
+  if (!byName.empty) return byName.docs[0].id;
 
-    if (querySnapshot.empty) return null;
-
-    return querySnapshot.docs[0].id;
-  } catch (error) {
-    console.error("Error fetching user UID:", error);
-    return null;
-  }
-};
-
-// Fetch user details by username
-export const getUserProfile = async (username: string): Promise<UserProfile | null> => {
-  try {
-    const uid = await getUserUID(username);
-    if (!uid) return null;
-
-    const userRef = doc(db, "users", uid);
-    const userSnap = await getDoc(userRef);
-
-    if (!userSnap.exists()) return null;
-
-    return userSnap.data() as UserProfile;
-  } catch (error) {
-    console.error("Error fetching user profile:", error);
-    return null;
-  }
-};
-
-// Fetch all usernames from Firestore
-export const getAllUsernames = async (): Promise<{ username: string }[]> => {
-  const usersRef = collection(db, "users");
-  const querySnapshot = await getDocs(usersRef);
-
-  return querySnapshot.docs.map((doc) => ({
-    username: doc.data().username.replace(/@/g, "."),
-  }));
+  const byUid = await getDoc(doc(db, "users", usernameOrUid));
+  return byUid.exists() ? byUid.id : null;
 };
 
 export const getAllCategories = async (): Promise<string[]> => {
@@ -443,4 +400,4 @@ export const deleteActivity = async (uid: string, activityId: string) => {
   await deleteDoc(docRef);
 };
 
-export { app, auth, db, storage, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, query, where, signInWithGoogle, logout, uploadPost, fetchPosts, deletePost, getUserRole, generateInvite, fetchInvites, deleteInvite, sendVerificationEmail, authCheck, updateProfilePicture, updateUsername, limit, serverTimestamp };
+export { app, auth, db, storage, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, query, where, signInWithGoogle, logout, uploadPost, fetchPosts, deletePost, getUserRole, generateInvite, fetchInvites, deleteInvite, sendVerificationEmail, authCheck, updateProfilePicture, updateUsername, updateDisplayName, limit, serverTimestamp };
