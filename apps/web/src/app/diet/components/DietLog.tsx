@@ -20,6 +20,8 @@ import {
 import { onAuthStateChanged, User } from "firebase/auth";
 import dayjs from "dayjs";
 import { FoodItem } from "../types/FoodItem";
+import { omitUndefined } from "@/lib/firestoreData";
+import { searchFoods } from "../lib/nutritionApi";
 
 export default function DietLog() {
   const [logEntries, setLogEntries] = useState<Record<string, Meal[]>>({});
@@ -30,6 +32,7 @@ export default function DietLog() {
   const [selectedItem, setSelectedItem] = useState<Meal | undefined>(undefined);
   const [, setLoading] = useState(true);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // ✅ Fetch all meals for the selected date
   const fetchMeals = useCallback(async (user: User | null) => {
@@ -38,17 +41,23 @@ export default function DietLog() {
       return;
     }
 
-    const mealsQuery = query(collection(db, `users/${user.uid}/dates/${selectedDate}/meals`));
-    const querySnapshot = await getDocs(mealsQuery);
+    setLoadFailed(false);
+    try {
+      const mealsQuery = query(collection(db, `users/${user.uid}/dates/${selectedDate}/meals`));
+      const querySnapshot = await getDocs(mealsQuery);
 
-    const meals: Meal[] = querySnapshot.docs.map((doc) => doc.data() as Meal);
+      const meals: Meal[] = querySnapshot.docs.map((doc) => doc.data() as Meal);
 
-    setLogEntries((prev) => ({
-      ...prev,
-      [selectedDate]: meals, // ✅ Store meals by date only
-    }));
-
-    setLoading(false);
+      setLogEntries((prev) => ({
+        ...prev,
+        [selectedDate]: meals, // ✅ Store meals by date only
+      }));
+    } catch (error) {
+      console.error("Error loading meals:", error);
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, [selectedDate]);
 
   useEffect(() => {
@@ -76,7 +85,7 @@ export default function DietLog() {
       const mealRef = doc(db, `users/${user.uid}/dates/${selectedDate}/meals/${mealId}`);
 
       await setDoc(mealRef, {
-        ...meal,
+        ...omitUndefined(meal),
         id: mealId,
         userId: user.uid,
         date: selectedDate,
@@ -123,9 +132,8 @@ export default function DietLog() {
       return;
     }
     try {
-      const res = await fetch(`/api/nutrition?upc=${upc}`);
-      const data = await res.json();
-      if (!data || data.length === 0) {
+      const data = (await searchFoods({ upc })).map((item) => ({ ...item, mealTime: "unspecified" }));
+      if (data.length === 0) {
         alert("No results found for scanned UPC");
         return;
       }
@@ -157,13 +165,16 @@ export default function DietLog() {
           onChange={(date) =>
             setSelectedDate(dayjs(date as Date).format("YYYY-MM-DD"))
           }
-          value={new Date(selectedDate)}
+          value={dayjs(selectedDate).toDate()}
           className="mb-4"
         />
       )}
       <TextSearch onResult={handleSearchResults} />
       <button
-        onClick={() => setShowAddForm(true)}
+        onClick={() => {
+          setSelectedItem(undefined);
+          setShowAddForm(true);
+        }}
         className="bg-primary text-primary-foreground px-4 py-2 rounded my-4"
       >
         + Add Meal
@@ -182,17 +193,23 @@ export default function DietLog() {
       )}
       {showAddForm && (
         <AddMealForm
+          key={selectedItem ? `${selectedItem.source}-${selectedItem.upc}-${selectedItem.description}` : "blank"}
           initialData={selectedItem ?? undefined}
           onSave={(meal) => handleAddMeal(meal)}
           onCancel={() => setShowAddForm(false)}
         />
+      )}
+      {loadFailed && (
+        <p role="alert" className="text-red-600">
+          Couldn&apos;t load meals for {selectedDate}. Reload the page to try again.
+        </p>
       )}
       {logEntries[selectedDate] ? (
         <DailyMealsCard
           date={selectedDate}
           meals={logEntries[selectedDate] || []} // ✅ Pass meals directly
         />
-      ) : (
+      ) : !loadFailed && (
         <p className="text-gray-500">No meals logged for {selectedDate}.</p>
       )}
       {searchResults.length > 0 && (

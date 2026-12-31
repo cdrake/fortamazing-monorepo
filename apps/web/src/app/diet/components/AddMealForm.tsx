@@ -44,17 +44,23 @@ export default function AddMealForm({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }))
+    setFormData((prev) => ({ ...prev, [name]: value }))
   }
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        onSave(formData)
+        // Inputs hold text while editing so decimals can be typed; store numbers.
+        const { calories, protein, fat, carbs, fiber } = formData
+        onSave({
+          ...formData,
+          calories: Number(calories) || 0,
+          protein: Number(protein) || 0,
+          fat: Number(fat) || 0,
+          carbs: Number(carbs) || 0,
+          fiber: Number(fiber) || 0,
+        })
       }}
       className="border p-4 rounded shadow-md bg-white"
     >
@@ -104,6 +110,8 @@ export default function AddMealForm({
         Calories:
         <input
           type="number"
+          step="any"
+          min="0"
           name="calories"
           value={formData.calories}
           onChange={handleChange}
@@ -115,6 +123,8 @@ export default function AddMealForm({
         Protein (g):
         <input
           type="number"
+          step="any"
+          min="0"
           name="protein"
           value={formData.protein}
           onChange={handleChange}
@@ -126,6 +136,8 @@ export default function AddMealForm({
         Fat (g):
         <input
           type="number"
+          step="any"
+          min="0"
           name="fat"
           value={formData.fat}
           onChange={handleChange}
@@ -137,6 +149,8 @@ export default function AddMealForm({
         Carbs (g):
         <input
           type="number"
+          step="any"
+          min="0"
           name="carbs"
           value={formData.carbs}
           onChange={handleChange}
@@ -148,6 +162,8 @@ export default function AddMealForm({
         Fiber (g):
         <input
           type="number"
+          step="any"
+          min="0"
           name="fiber"
           value={formData.fiber}
           onChange={handleChange}

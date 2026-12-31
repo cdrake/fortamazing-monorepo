@@ -10,10 +10,11 @@ export default function DailyMealsCard({ date, meals }: DailyMealsCardProps) {
   const getDailyTotals = (meals: FoodItem[]) => {
     return meals.reduce(
       (totals, meal) => {
-        totals.calories += meal.calories || 0
-        totals.carbs += meal.carbs || 0
-        totals.protein += meal.protein || 0
-        totals.fat += meal.fat || 0
+        // Older entries stored these as text.
+        totals.calories += Number(meal.calories) || 0
+        totals.carbs += Number(meal.carbs) || 0
+        totals.protein += Number(meal.protein) || 0
+        totals.fat += Number(meal.fat) || 0
         return totals
       },
       { calories: 0, carbs: 0, protein: 0, fat: 0 }
@@ -25,7 +26,7 @@ export default function DailyMealsCard({ date, meals }: DailyMealsCardProps) {
   return (
     <div className="p-4 border rounded-lg shadow-md mt-4">
       <h3 className="text-lg font-bold mt-4">Daily Totals:</h3>
-      <p>k: {totals.calories} | c: {totals.carbs}g | p: {totals.protein}g | f: {totals.fat}g</p>
+      <p>k: {Math.round(totals.calories)} | c: {Math.round(totals.carbs)}g | p: {Math.round(totals.protein)}g | f: {Math.round(totals.fat)}g</p>
       <h3 className="text-lg font-bold">Meals for {date}:</h3>
       {meals.length === 0 ? (
         <p className="text-gray-500">No meals logged for this date.</p>
