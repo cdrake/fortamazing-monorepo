@@ -24,9 +24,12 @@ export default function AdventureDetailPage() {
   const [gearItems, setGearItems] = useState<{ id: string; name: string; category?: string; weight?: number }[]>([])
   const [dietSummary, setDietSummary] = useState<DietRangeSummary | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [packingError, setPackingError] = useState(false)
 
   const load = useCallback(async (uid: string) => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const [adv, acts, gear] = await Promise.all([
         getAdventure(uid, adventureId),
@@ -58,6 +61,7 @@ export default function AdventureDetailPage() {
       }
     } catch (err) {
       console.error("Error loading adventure:", err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -76,10 +80,22 @@ export default function AdventureDetailPage() {
   const handlePackingListChange = async (items: PackingListItem[]) => {
     if (!user || !adventure) return
     setAdventure({ ...adventure, packingList: items })
-    await updateAdventure(user.uid, adventureId, { packingList: items })
+    try {
+      await updateAdventure(user.uid, adventureId, { packingList: items })
+      setPackingError(false)
+    } catch (err) {
+      console.error("Error saving packing list:", err)
+      setPackingError(true)
+    }
   }
 
   if (loading) return <p className="p-4">Loading...</p>
+  if (loadFailed)
+    return (
+      <p role="alert" className="p-4">
+        Couldn&apos;t load this adventure. Reload the page to try again.
+      </p>
+    )
   if (!adventure) return <p className="p-4">Adventure not found.</p>
 
   return (
@@ -128,12 +144,18 @@ export default function AdventureDetailPage() {
             <JournalTab
               uid={user.uid}
               adventureId={adventureId}
-              initialContent={adventure.storyContent ?? ""}
+              content={adventure.storyContent ?? ""}
+              onChange={(storyContent) => setAdventure((prev) => prev && { ...prev, storyContent })}
             />
           )}
         </TabsContent>
 
         <TabsContent value="packing">
+          {packingError && (
+            <p role="alert" className="mb-2 text-sm text-red-600">
+              Your latest changes aren&apos;t saved. Check your connection; the next change saves the whole list.
+            </p>
+          )}
           <PackingList
             items={adventure.packingList ?? []}
             onChange={handlePackingListChange}

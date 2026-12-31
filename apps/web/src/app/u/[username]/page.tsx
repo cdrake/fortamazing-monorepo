@@ -1,7 +1,8 @@
 'use client'
 import useSWR from 'swr'
-import { auth, db, collection, query, where, getDocs, doc, getDoc, updateDoc, listActivities, getUserUID, type ActivityDoc } from '../../../lib/firebase'
+import { auth, db, doc, getDoc, updateDoc, getUserUID } from '../../../lib/firebase'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import { onAuthStateChanged, User } from 'firebase/auth'
@@ -25,6 +26,7 @@ export default function UserProfilePage() {
   const [currentUser, setCurrentUser] = useState<User | null>(null) // ✅ Track logged-in user
   const [userId, setUserId] = useState<string | null>(null) // ✅ Store fetched user ID
   const [updating, setUpdating] = useState(false)
+  const [lookup, setLookup] = useState<'loading' | 'done' | 'failed'>('loading')
 
   // ✅ Monitor Authentication State
   useEffect(() => {
@@ -38,21 +40,26 @@ export default function UserProfilePage() {
   useEffect(() => {
     const fetchUserId = async () => {
       if (!username) return
-      const uid = await getUserUID(username)
-      if (uid) setUserId(uid)
+      try {
+        setUserId(await getUserUID(username))
+        setLookup('done')
+      } catch (err) {
+        console.error('Error looking up profile:', err)
+        setLookup('failed')
+      }
     }
-    fetchUserId()
+    // Looking up a username needs a signed-in user, so wait for sign-in to settle.
+    void auth.authStateReady().then(fetchUserId)
   }, [username])
 
   // ✅ Fetch User Profile by UID
   const fetchUserProfile = async () => {
     if (!userId) return null
-    console.log('Fetching profile for user ID:', userId)
     const userDoc = await getDoc(doc(db, `users/${userId}`))
     return userDoc.exists() ? userDoc.data() : null
   }
 
-  const { data: userProfile, error, mutate } = useSWR(userId ? `user/${userId}` : null, fetchUserProfile)
+  const { data: userProfile, error, isLoading, mutate } = useSWR(userId ? `user/${userId}` : null, fetchUserProfile)
 
   const toggleVisibility = async (field: string) => {
     if (!userProfile || !userId) return
@@ -69,9 +76,19 @@ export default function UserProfilePage() {
     setUpdating(false)
   }
 
-  if (error) return <div>Error loading profile</div>
-  if (!userProfile) return <div>Loading profile...</div>
+  if (lookup === 'failed' && !currentUser) return <div className="p-4">Sign in to view profiles.</div>
+  if (error || lookup === 'failed') return <div className="p-4">Couldn&apos;t load this profile.</div>
+  if (lookup === 'loading' || isLoading) return <div className="p-4">Loading profile...</div>
+  if (!userProfile && currentUser?.uid === username)
+    return (
+      <div className="p-4">
+        You haven&apos;t set up your profile yet.{' '}
+        <Link href="/settings" className="text-blue-500 hover:underline">Set it up</Link>
+      </div>
+    )
+  if (!userProfile) return <div className="p-4">Profile not found.</div>
 
+  const name = userProfile.displayName || userProfile.username || 'Unnamed hiker'
   const isOwner = currentUser?.uid === userId // ✅ Only owner sees private info
 
   return (
@@ -79,7 +96,7 @@ export default function UserProfilePage() {
       <h1>User Details</h1>
       <div className="flex items-center gap-4 mb-4">
         <Image
-          src={userProfile.profilePicture || "/default-avatar.png"}
+          src={userProfile.photoURL || "/logo-icon.svg"}
           alt="Profile"
           width={64}
           height={64}
@@ -87,13 +104,13 @@ export default function UserProfilePage() {
           priority
         />
         <div>
-          <h1 className="text-2xl font-bold">{userProfile.name || username}</h1>
-          <p className="text-gray-600">@{username}</p>
+          <h1 className="text-2xl font-bold">{name}</h1>
+          {userProfile.username && <p className="text-gray-600">@{userProfile.username}</p>}
           {userProfile.shareEmail && <p className="text-sm text-gray-500">{userProfile.email}</p>}
 
           {/* ✅ Weight Visibility */}
           <p className="text-sm text-gray-500 flex items-center">
-            Weight: {isOwner || userProfile.shareWeight ? `${userProfile.weight} kg` : 'Hidden'}
+            Weight: {isOwner || userProfile.shareWeight ? (userProfile.weight ? `${userProfile.weight} kg` : 'Not set') : 'Hidden'}
             {isOwner && (
               <button
                 className="ml-2 text-blue-500 text-sm"
@@ -107,7 +124,7 @@ export default function UserProfilePage() {
 
           {/* ✅ Sex Visibility */}
           <p className="text-sm text-gray-500 flex items-center">
-            Sex: {isOwner || userProfile.shareSex ? userProfile.sex : 'Hidden'}
+            Sex: {isOwner || userProfile.shareSex ? (userProfile.sex ?? 'Not set') : 'Hidden'}
             {isOwner && (
               <button
                 className="ml-2 text-blue-500 text-sm"
@@ -121,7 +138,7 @@ export default function UserProfilePage() {
 
           {/* ✅ Age Visibility */}
           <p className="text-sm text-gray-500 flex items-center">
-            Age: {isOwner || userProfile.shareAge ? calculateAge(userProfile.birthDate) : 'Hidden'}
+            Age: {isOwner || userProfile.shareAge ? (userProfile.birthDate ? calculateAge(userProfile.birthDate) : 'Not set') : 'Hidden'}
             {isOwner && (
               <button
                 className="ml-2 text-blue-500 text-sm"
@@ -135,7 +152,7 @@ export default function UserProfilePage() {
         </div>
       </div>
 
-      <h2 className="text-xl font-semibold mb-4">Activities by {userProfile.name || username}</h2>
+      <h2 className="text-xl font-semibold mb-4">Activities by {name}</h2>
       <p className="text-gray-500">Activity feed coming soon.</p>
     </div>
   )

@@ -42,6 +42,7 @@ type UploadState = "idle" | "parsing" | "preview" | "saving" | "saved" | "error"
 
 type TrackUploaderProps = {
   registerLoad?: (fn: (hikeId: string) => Promise<void>) => void;
+  onSaved?: () => void;
 };
 
 const PALETTE = ["#e74c3c", "#f39c12", "#27ae60", "#2980b9", "#8e44ad", "#c0392b", "#d35400", "#16a085"];
@@ -126,7 +127,7 @@ function localGpsToDecimal(gps: unknown): { lat: number; lon: number } | null {
   }
 }
 
-export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX.Element {
+export default function TrackUploader({ registerLoad, onSaved }: TrackUploaderProps): JSX.Element {
   const [RL, setRL] = useState<Record<string, unknown> | null>(null);
 
   const [state, setState] = useState<UploadState>("idle");
@@ -140,6 +141,7 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
   const [descriptionMd, setDescriptionMd] = useState<string>("");
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [readingPhotos, setReadingPhotos] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -639,7 +641,7 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
     try {
       if (!dayTracks || dayTracks.length === 0) throw new Error("No tracks to save");
       const chosenTitle = title && title.trim().length ? title.trim() : `Multi-day hike: ${fileNameList.join(", ")}`;
-      const result = await createHikeWithStorage({
+      await createHikeWithStorage({
         title: chosenTitle,
         descriptionMd,
         imageFiles,
@@ -648,10 +650,11 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
         visibility: "private",
       });
 
-      console.log("Hike saved:", result.hikeId, result);
+      clearAll();
       setState("saved");
-      setToastMsg(`Hike saved — id: ${result.hikeId}`);
+      setToastMsg("Hike saved");
       setToastShow(true);
+      onSaved?.();
     } catch (err) {
       console.error("save error", err);
       setError(err instanceof Error ? err.message : String(err));
@@ -659,7 +662,7 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
       setToastMsg(`Save failed: ${err instanceof Error ? err.message : String(err)}`);
       setToastShow(true);
     }
-  }, [dayTracks, combinedGeojson, fileNameList, title, descriptionMd, imageFiles]);
+  }, [dayTracks, combinedGeojson, fileNameList, title, descriptionMd, imageFiles, clearAll, onSaved]);
 
   // ---- loadHike (registered with parent) ----
   const [selectedHikeId, setSelectedHikeId] = useState<string | null>(null);
@@ -905,8 +908,7 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
   const onImageInputChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
     const incoming = Array.from(e.target.files);
-
-    clearImageMarkers();
+    setReadingPhotos(true);
 
     const finalFiles: File[] = [];
     const previewUrls: string[] = [];
@@ -928,7 +930,6 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
                 const markerPreviewUrl = URL.createObjectURL(f);
                 const marker = await addMarker(gps.lat, gps.lon, markerPreviewUrl, { title: f.name, previewSize: 140 });
                 if (marker) markersRef.current.push(marker);
-                previewUrls.push(markerPreviewUrl);
               } catch (e) {
                 console.warn("[onImageInputChange] failed to add marker from extracted EXIF:", e);
               }
@@ -975,12 +976,11 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
       }
     }
 
-    imagePreviews.forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
-
-    setImageFiles(finalFiles);
-    setImagePreviews(previewUrls);
+    setImageFiles(prev => prev.concat(finalFiles));
+    setImagePreviews(prev => prev.concat(previewUrls));
+    setReadingPhotos(false);
     e.target.value = "";
-  }, [imagePreviews, dayTracks]);
+  }, [dayTracks]);
 
   const openModalAt = useCallback((idx: number) => {
     setModalIndex(idx);
@@ -1051,7 +1051,7 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
                     <input type="checkbox" checked={d.visible} onChange={() => toggleDayVisible(d.id)} />
                     <span style={{ width: 12, height: 12, background: d.color || "#3388ff", display: "inline-block", borderRadius: 3 }} />
                     <span style={{ marginLeft: 6 }}>{`Day ${idx+1}: ${d.name}`}</span>
-                    <small style={{ marginLeft: "auto", color: "#666" }}>{(d.stats?.distance_m ?? 0 / 1000).toFixed(2)} km</small>
+                    <small style={{ marginLeft: "auto", color: "#666" }}>{((d.stats?.distance_m ?? 0) / 1000).toFixed(2)} km</small>
                   </label>
                 </li>
               ))}
@@ -1083,8 +1083,8 @@ export default function TrackUploader({ registerLoad }: TrackUploaderProps): JSX
         </div>
 
         <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-          <button onClick={saveAll} disabled={!dayTracks.length || state === "saving"}>Save hike</button>
-          <button onClick={clearAll} disabled={!dayTracks.length}>Clear</button>
+          <button onClick={saveAll} disabled={!dayTracks.length || state === "saving" || readingPhotos}>Save hike</button>
+          <button onClick={clearAll} disabled={!dayTracks.length || state === "saving"}>Clear</button>
           <button onClick={() => addDemoMarkerAtCenter()} className="ml-auto">Add demo marker</button>
         </div>
 

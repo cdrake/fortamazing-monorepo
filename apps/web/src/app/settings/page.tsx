@@ -1,27 +1,33 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { auth, updateUsername, updateProfilePicture } from "@/lib/firebase";
-import { onAuthStateChanged, updateProfile, User } from "firebase/auth";
+import { auth, db, doc, getDoc, updateDisplayName, updateUsername, updateProfilePicture } from "@/lib/firebase";
+import { onAuthStateChanged, User } from "firebase/auth";
 import Image from "next/image";
 import Link from "next/link";
 
 export default function UserSettings() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(auth.currentUser);
-  const [username, setUsername] = useState(user?.displayName || "");
+  const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState(user?.displayName || "");
-  const [photoURL, setPhotoURL] = useState(user?.photoURL || "/default-avatar.png");
+  const [photoURL, setPhotoURL] = useState(user?.photoURL || "/logo-icon.svg");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         setUser(user);
-        setUsername(user.displayName || "");
         setDisplayName(user.displayName || "");
-        setPhotoURL(user.photoURL || "/default-avatar.png");
-       
+        setPhotoURL(user.photoURL || "/logo-icon.svg");
+        try {
+          const profile = (await getDoc(doc(db, "users", user.uid))).data();
+          setUsername(profile?.username || "");
+          if (profile?.photoURL) setPhotoURL(profile.photoURL);
+        } catch (error) {
+          console.error("Error loading profile:", error);
+          setMessage("❌ Couldn't load your profile. Reload the page to try again.");
+        }
       } else {
         router.push("/login"); // ✅ Redirect if not logged in
       }
@@ -33,7 +39,7 @@ export default function UserSettings() {
   const handleUpdateProfile = async () => {
     try {
       if (user) {
-        await updateProfile(user, { displayName });
+        await updateDisplayName(user, displayName);
         setMessage("✅ Profile updated successfully!");
       }
     } catch (error) {
@@ -84,12 +90,12 @@ export default function UserSettings() {
       <p className="mb-2">
         Your profile URL:{" "}
         <Link
-          href={`/u/${username}`}
+          href={`/u/${user?.uid ?? ""}`}
           className="text-blue-500 hover:underline"
           target="_blank"
           rel="noopener noreferrer"
         >
-          fortamazing.com/u/{username}
+          fortamazing.com/u/{username || user?.uid}
         </Link>
       </p>
 

@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { FoodItem } from '../../types/FoodItem'
+import { searchFoods } from '../../lib/nutritionApi'
 
 type TextSearchProps = {
   onResult: (results: FoodItem[]) => void
@@ -16,18 +17,10 @@ export default function TextSearch({ onResult }: TextSearchProps) {
     }
 
     try {
-      const res = await fetch(`/api/nutrition?query=${encodeURIComponent(searchText)}`)
-      const results: FoodItem[] = await res.json()
-
-      if (results.length > 0) {
-        onResult(results)
-      } else {
-        alert('No results found')
-        onResult([])
-      }
+      onResult(await searchFoods({ query: searchText.trim() }))
     } catch (error) {
       console.error('Text search error:', error)
-      onResult([])
+      alert("Food search isn't working right now. You can still add the meal by hand.")
     }
   }
 

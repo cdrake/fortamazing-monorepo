@@ -2,7 +2,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { getAuth, isSignInWithEmailLink, signInWithEmailLink } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { db, sendVerificationEmail } from "@/lib/firebase";
+import { createUserProfile, db, sendVerificationEmail } from "@/lib/firebase";
 import { setDoc, doc } from "firebase/firestore";
 
 export default function SignupPage() {
@@ -33,13 +33,13 @@ export default function SignupPage() {
       const userRef = doc(db, "users", result.user.uid);
       await setDoc(userRef, {
         uid: result.user.uid,
-        email: result.user.email,
         role: "user",
         createdAt: new Date().toISOString(),
         birthDate,
         weight: parseFloat(weight) || 0,
         sex
-      });
+      }, { merge: true });
+      await createUserProfile(result.user);
       
       window.localStorage.removeItem("emailForSignIn");
       router.push("/dashboard");

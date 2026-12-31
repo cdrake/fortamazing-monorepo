@@ -19,7 +19,7 @@ export default function AdminPage() {
         return;
       }
 
-      const role = await getUserRole(null);
+      const role = await getUserRole(user);
       if (role === "social-admin") {
         setIsSocialAdmin(true);
       } else {
@@ -34,10 +34,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (isSocialAdmin) {
       fetchInvites()
-      .then((data) => {
-        console.log("Fetched Invites:", data); // ✅ Debugging log
-        setInvites(data); 
-      })
+      .then(setInvites)
       .catch((err) => setError(err.message));
     }
   }, [isSocialAdmin]);

@@ -53,7 +53,7 @@ export default function AppBar() {
           <>
             <Link href="/settings" className="hover:underline">Settings</Link>
 
-            <Link href={`/u/${encodeURIComponent(user.email || "").replace(/@/g, ".")}`} className="hover:underline">
+            <Link href={`/u/${user.uid}`} className="hover:underline">
               My Profile
             </Link>
 
@@ -68,7 +68,7 @@ export default function AppBar() {
               />
             ) : (
               <Image
-                src="/default-avatar.png"
+                src="/logo-icon.svg"
                 alt="Default Avatar"
                 width={32}
                 height={32}
