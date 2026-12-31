@@ -27,11 +27,13 @@ export default function AdventureForm({ initial, onSubmit, onCancel, submitLabel
   const [privacy, setPrivacy] = useState<"private" | "public">(initial?.privacy ?? "private");
   const [targetDate, setTargetDate] = useState(initial?.targetDate ?? "");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     setSaving(true);
+    setError(null);
     try {
       await onSubmit({
         title: title.trim(),
@@ -40,6 +42,9 @@ export default function AdventureForm({ initial, onSubmit, onCancel, submitLabel
         privacy,
         targetDate: targetDate || undefined,
       });
+    } catch (err) {
+      console.error("Failed to save adventure:", err);
+      setError("Couldn't save. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -106,6 +111,8 @@ export default function AdventureForm({ initial, onSubmit, onCancel, submitLabel
           />
         </div>
       </div>
+
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       <div className="flex gap-2">
         <button

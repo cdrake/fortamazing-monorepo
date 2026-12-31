@@ -11,16 +11,19 @@ export default function GearPage() {
   const [user, setUser] = useState<User | null>(null);
   const [items, setItems] = useState<(GearItem & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const load = useCallback(async (uid: string) => {
     setLoading(true);
+    setError(null);
     try {
       const gear = await listGear(uid);
       setItems(gear);
     } catch (err) {
       console.error("Error loading gear:", err);
+      setError("Couldn't load your gear. Reload the page to try again.");
     } finally {
       setLoading(false);
     }
@@ -56,8 +59,13 @@ export default function GearPage() {
   const handleDelete = async (id: string) => {
     if (!user) return;
     if (!confirm("Delete this gear item?")) return;
-    await deleteGearItem(user.uid, id);
-    await load(user.uid);
+    try {
+      await deleteGearItem(user.uid, id);
+      await load(user.uid);
+    } catch (err) {
+      console.error("Error deleting gear:", err);
+      setError("Couldn't delete it. Try again.");
+    }
   };
 
   const editingItem = editingId ? items.find((i) => i.id === editingId) : null;
@@ -83,6 +91,7 @@ export default function GearPage() {
             <div className="mb-6 p-4 border rounded bg-gray-50">
               <h2 className="font-semibold mb-3">{editingId ? "Edit Gear" : "New Gear Item"}</h2>
               <GearForm
+                key={editingId ?? "new"}
                 initial={editingItem ? {
                   name: editingItem.name,
                   category: editingItem.category,
@@ -98,9 +107,11 @@ export default function GearPage() {
             </div>
           )}
 
+          {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+
           {loading ? (
             <p>Loading gear...</p>
-          ) : (
+          ) : (!error || items.length > 0) && (
             <GearList
               items={items}
               onEdit={(id) => { setEditingId(id); setShowForm(false); }}

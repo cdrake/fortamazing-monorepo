@@ -13,6 +13,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
+import { omitUndefined, toUpdate } from "@/lib/firestoreData";
 import type { GearItem, GearCategory } from "@fortamazing/lib";
 
 export type { GearItem, GearCategory };
@@ -43,7 +44,7 @@ export async function createGearItem(
   const uid = data.ownerId || user.uid;
   const now = new Date().toISOString();
   const docRef = await addDoc(gearCollectionFor(uid), {
-    ...data,
+    ...omitUndefined(data),
     ownerId: uid,
     createdAt: serverTimestamp(),
     updatedAt: now,
@@ -57,7 +58,7 @@ export async function updateGearItem(
   data: Partial<GearItem>
 ): Promise<void> {
   const docRef = doc(db, "users", uid, "gear", gearId);
-  await updateDoc(docRef, { ...data, updatedAt: new Date().toISOString() });
+  await updateDoc(docRef, { ...toUpdate(data), updatedAt: new Date().toISOString() });
 }
 
 export async function deleteGearItem(uid: string, gearId: string): Promise<void> {

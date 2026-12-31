@@ -14,6 +14,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
+import { omitUndefined, toUpdate } from "@/lib/firestoreData";
 import type { Adventure, AdventureStatus, PackingListItem } from "@fortamazing/lib";
 
 export type { Adventure, AdventureStatus, PackingListItem };
@@ -44,7 +45,7 @@ export async function createAdventure(
   const uid = data.ownerId || user.uid;
   const now = new Date().toISOString();
   const docRef = await addDoc(adventuresCollectionFor(uid), {
-    ...data,
+    ...omitUndefined(data),
     ownerId: uid,
     createdAt: serverTimestamp(),
     updatedAt: now,
@@ -58,7 +59,7 @@ export async function updateAdventure(
   data: Partial<Adventure>
 ): Promise<void> {
   const docRef = doc(db, "users", uid, "adventures", adventureId);
-  await updateDoc(docRef, { ...data, updatedAt: new Date().toISOString() });
+  await updateDoc(docRef, { ...toUpdate(data), updatedAt: new Date().toISOString() });
 }
 
 export async function deleteAdventure(uid: string, adventureId: string): Promise<void> {

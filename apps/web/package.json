@@ -8,6 +8,7 @@
     "build": "next build",
     "predeploy": "npm run build && cp .next/next-font-manifest.json .next/server/",
     "start": "next start",
+    "test": "npx --yes tsx@4 --test tests/*.test.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "export": "next export",

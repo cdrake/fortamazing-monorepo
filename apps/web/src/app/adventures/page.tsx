@@ -11,15 +11,18 @@ export default function AdventuresPage() {
   const [user, setUser] = useState<User | null>(null);
   const [adventures, setAdventures] = useState<(Adventure & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
   const load = useCallback(async (uid: string) => {
     setLoading(true);
+    setError(null);
     try {
       const items = await listAdventures(uid);
       setAdventures(items);
     } catch (err) {
       console.error("Error loading adventures:", err);
+      setError("Couldn't load your adventures. Reload the page to try again.");
     } finally {
       setLoading(false);
     }
@@ -51,8 +54,13 @@ export default function AdventuresPage() {
   const handleDelete = async (id: string) => {
     if (!user) return;
     if (!confirm("Delete this adventure?")) return;
-    await deleteAdventure(user.uid, id);
-    await load(user.uid);
+    try {
+      await deleteAdventure(user.uid, id);
+      await load(user.uid);
+    } catch (err) {
+      console.error("Error deleting adventures:", err);
+      setError("Couldn't delete it. Try again.");
+    }
   };
 
   return (
@@ -83,6 +91,8 @@ export default function AdventuresPage() {
             </div>
           )}
 
+          {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+
           {loading ? (
             <p>Loading adventures...</p>
           ) : (
@@ -94,7 +104,7 @@ export default function AdventuresPage() {
                   onDelete={() => handleDelete(adv.id)}
                 />
               ))}
-              {adventures.length === 0 && (
+              {adventures.length === 0 && !error && (
                 <p className="text-gray-400">No adventures yet. Create one to get started!</p>
               )}
             </div>

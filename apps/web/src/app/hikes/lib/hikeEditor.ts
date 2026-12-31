@@ -13,6 +13,7 @@ import {
   DocumentReference,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { omitUndefined } from "@/lib/firestoreData";
 import { AnyActionArg } from "react";
 
 /**
@@ -76,30 +77,6 @@ async function _uploadToStorage(
     }
   }
   return { gsPath, downloadUrl: undefined };
-}
-
-/**
- * sanitizeForFirestore
- * Replace `undefined` values (which Firestore rejects) by omitting keys.
- * Accepts any input and returns a Firestore-friendly structure.
- */
-function sanitizeForFirestore<T>(obj: T): unknown {
-  if (typeof obj === "undefined") return null;
-  if (obj === null) return null;
-  if (Array.isArray(obj)) return (obj as unknown[]).map((v) => sanitizeForFirestore(v));
-  if (typeof obj === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-      if (typeof v === "undefined") {
-        // omit undefined
-        continue;
-      }
-      out[k] = sanitizeForFirestore(v);
-    }
-    return out;
-  }
-  // primitives (string, number, boolean)
-  return obj;
 }
 
 /**
@@ -202,9 +179,7 @@ export async function createHikeWithStorage(params: {
   if (combinedPath) docPayload.combinedPath = combinedPath;
   if (combinedUrl) docPayload.combinedUrl = combinedUrl;
 
-  // sanitize before sending to Firestore
-  const payloadSafe = sanitizeForFirestore(docPayload) as Record<string, unknown>;
-  await setDoc(newDocRef as DocumentReference<Record<string, unknown>>, payloadSafe);
+  await setDoc(newDocRef as DocumentReference<Record<string, unknown>>, omitUndefined(docPayload));
 
   return {
     hikeId,
@@ -263,26 +238,21 @@ export async function appendToHikeWithStorage(options: {
     }
   }
 
-  // debug/info logs (safe)
-  // eslint-disable-next-line no-console
-  console.log("appendToHikeWithStorage: upload uid:", uid);
-  // eslint-disable-next-line no-console
-  console.log("storage bucket:", getStorage().app.options?.storageBucket ?? "(none)");
-
   // upload images
   for (let i = 0; i < imageFiles.length; i++) {
     const f = imageFiles[i];
     const dest = `activities/${uid}/${hikeId}/images/${Date.now()}-${i}-${f.name}`;
-    // eslint-disable-next-line no-console
-    console.log("attempted path:", dest);
     const uploaded = await _uploadToStorage(f, dest, storeDownloadUrls);
     uploadedImages.push({ path: uploaded.gsPath, url: uploaded.downloadUrl });
   }
 
   // update doc using arrayUnion (only keys that have content)
   const updates: Record<string, unknown> = {};
-  if (uploadedDays.length) updates.days = arrayUnion(...(uploadedDays as unknown as object[]));
-  if (uploadedImages.length) updates.images = arrayUnion(...(uploadedImages as unknown as object[]));
+  if (uploadedDays.length) updates.days = arrayUnion(...omitUndefined(uploadedDays));
+  if (uploadedImages.length) {
+    updates.images = arrayUnion(...omitUndefined(uploadedImages));
+    updates.photos = updates.images;
+  }
 
   if (Object.keys(updates).length) {
     await updateDoc(hikeDocRef, updates as any);

@@ -32,11 +32,13 @@ export default function GearForm({ initial, onSubmit, onCancel, submitLabel = "S
   const [model, setModel] = useState(initial?.model ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
+    setError(null);
     try {
       await onSubmit({
         name: name.trim(),
@@ -46,6 +48,9 @@ export default function GearForm({ initial, onSubmit, onCancel, submitLabel = "S
         model: model.trim() || undefined,
         notes: notes.trim() || undefined,
       });
+    } catch (err) {
+      console.error("Failed to save gear item:", err);
+      setError("Couldn't save. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -121,6 +126,8 @@ export default function GearForm({ initial, onSubmit, onCancel, submitLabel = "S
           rows={2}
         />
       </div>
+
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       <div className="flex gap-2">
         <button
