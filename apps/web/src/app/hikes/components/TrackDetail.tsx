@@ -6,7 +6,7 @@ import * as turf from "@turf/turf";
 import { getAuth } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { getStorage, ref as storageRef, getDownloadURL } from "firebase/storage";
-import { db } from "@/lib/firebase";
+import { db, updateActivity } from "@/lib/firebase";
 import type { ActivityType, WorkoutData } from "@fortamazing/lib";
 import { ACTIVITY_TYPE_ICON } from "@/lib/activityClassification";
 import WorkoutDataView from "@/components/WorkoutDataView";
@@ -21,11 +21,12 @@ import MarkdownEditor from "./MarkdownEditor";
 
 type TrackDetailProps = {
   registerLoad?: (fn: (hikeId: string) => Promise<void>) => (() => void) | void;
+  onSaved?: () => void;
 };
 
 import type { DayTrack } from "../lib/trackUtils";
 
-export default function TrackDetail({ registerLoad }: TrackDetailProps): JSX.Element {
+export default function TrackDetail({ registerLoad, onSaved }: TrackDetailProps): JSX.Element {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +48,7 @@ export default function TrackDetail({ registerLoad }: TrackDetailProps): JSX.Ele
   const [newImageFiles, setNewImageFiles] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [savingEdits, setSavingEdits] = useState(false);
+  const [readingPhotos, setReadingPhotos] = useState(false);
   const [editedTitle, setEditedTitle] = useState<string>("");
   const [editedDescriptionMd, setEditedDescriptionMd] = useState<string>("");
 
@@ -527,8 +529,7 @@ async function addMarker(lat: number, lon: number, imageUrl: string, opts?: { ti
   if (!e.target.files) return;
   const arr = Array.from(e.target.files);
 
-  // clear markers for a fresh start
-  clearImageMarkers();
+  setReadingPhotos(true);
 
   // arrays we'll set into state
   const finalFiles: File[] = [];
@@ -554,8 +555,6 @@ async function addMarker(lat: number, lon: number, imageUrl: string, opts?: { ti
               const markerPreviewUrl = URL.createObjectURL(f);
               const m = await addMarker(gps.lat, gps.lon, markerPreviewUrl, { title: f.name, previewSize: 140 });
               if (m) markersRef.current.push(m);
-              // don't revoke markerPreviewUrl yet, used by marker preview
-              previews.push(markerPreviewUrl); // visible immediate preview
             } catch (e) {
               console.warn("[onImageFilesChange] failed to add marker from extracted EXIF:", e);
             }
@@ -611,22 +610,26 @@ async function addMarker(lat: number, lon: number, imageUrl: string, opts?: { ti
     }
   }
 
-  // revoke old previews (if you stored them earlier)
-  imagePreviews.forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
-
-  // set state
   setNewImageFiles(prev => prev.concat(finalFiles));
   setImagePreviews(prev => prev.concat(previews));
+  setReadingPhotos(false);
   e.target.value = "";
-}, [dayTracks, imagePreviews]);
+}, [dayTracks]);
 
 
+
+  const closeEdit = useCallback(() => {
+    setNewGpxFiles([]);
+    setNewImageFiles([]);
+    imagePreviews.forEach(u => URL.revokeObjectURL(u));
+    setImagePreviews([]);
+    setIsEdit(false);
+  }, [imagePreviews]);
 
   const saveEdits = useCallback(async () => {
     if (!hikeId) return alert("No hike loaded");
     const authUser = getAuth().currentUser;
     if (!authUser) return alert("Sign in to save edits");
-    if (newGpxFiles.length === 0 && newImageFiles.length === 0) return alert("Nothing to save");
 
     setSavingEdits(true);
     try {
@@ -657,7 +660,7 @@ async function addMarker(lat: number, lon: number, imageUrl: string, opts?: { ti
             dayTracksToAppend.push({ id: `append-${Date.now()}-${i}`, name: f.name, geojson: gjson, stats: computeStats(gjson) });
           }
         } catch (e) {
-          // ignore parse error for this file
+          throw new Error(`Could not read ${f.name}`);
         }
       }
 
@@ -681,6 +684,9 @@ async function addMarker(lat: number, lon: number, imageUrl: string, opts?: { ti
         }
       }
 
+      // Text first: repeating it on a retry is harmless, repeating the append is not.
+      await updateActivity(authUser.uid, hikeId, { title: editedTitle.trim() || title, description: editedDescriptionMd, descriptionMd: editedDescriptionMd });
+
       // append via shared helper
       await appendToHikeWithStorage({
         hikeId,
@@ -689,30 +695,22 @@ async function addMarker(lat: number, lon: number, imageUrl: string, opts?: { ti
         storeDownloadUrls: true,
       });
 
-      // reload
+      closeEdit();
+      onSaved?.();
       await loadHike(hikeId);
-
-      // clear edit buffers
-      setNewGpxFiles([]);
-      setNewImageFiles([]);
-      imagePreviews.forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
-      setImagePreviews([]);
-      setIsEdit(false);
-      alert("Edits appended.");
     } catch (err: any) {
       console.error("saveEdits error", err);
       alert("Save failed: " + String(err?.message ?? err));
     } finally {
       setSavingEdits(false);
     }
-  }, [hikeId, newGpxFiles, newImageFiles, imagePreviews]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- loadHike is redefined every render
+  }, [hikeId, title, editedTitle, editedDescriptionMd, newGpxFiles, newImageFiles, closeEdit, onSaved]);
 
   // cleanup previews on unmount
-  useEffect(() => {
-    return () => {
-      imagePreviews.forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
-    };
-  }, [imagePreviews]);
+  const previewsRef = useRef<string[]>([]);
+  previewsRef.current = imagePreviews;
+  useEffect(() => () => previewsRef.current.forEach(u => URL.revokeObjectURL(u)), []);
 
   // --------------------
   // Render
@@ -725,20 +723,28 @@ async function addMarker(lat: number, lon: number, imageUrl: string, opts?: { ti
             <span className="mr-1">{ACTIVITY_TYPE_ICON[activityType] ?? "🏔️"}</span>
             {title || "Hike detail"}
           </h2>
+          {isEdit && (
+            <input
+              aria-label="Title"
+              className="mt-1 border p-2 rounded w-full"
+              value={editedTitle}
+              onChange={(e) => setEditedTitle(e.target.value)}
+            />
+          )}
           {hikeId && <div className="text-xs text-gray-500">id: {hikeId}</div>}
         </div>
 
         <div className="flex gap-2">
           {getAuth().currentUser?.uid === ownerUid ? (
             <>
-              <button className="px-2 py-1 border rounded" onClick={() => setIsEdit(s => !s)}>
+              <button className="px-2 py-1 border rounded" onClick={() => (isEdit ? closeEdit() : setIsEdit(true))} disabled={savingEdits}>
                 {isEdit ? "Cancel edit" : "Edit"}
               </button>
               {isEdit && (
                 <button
                   className="px-2 py-1 border rounded bg-sky-50"
                   onClick={saveEdits}
-                  disabled={savingEdits || (newGpxFiles.length === 0 && newImageFiles.length === 0)}
+                  disabled={savingEdits || readingPhotos}
                 >
                   {savingEdits ? "Saving…" : "Save edits"}
                 </button>

@@ -15,6 +15,7 @@ export default function HikesPage() {
 
   // uploader modal state
   const [uploaderOpen, setUploaderOpen] = useState(false);
+  const [uploaderMounted, setUploaderMounted] = useState(false);
 
   // detail modal state
   const [detailOpen, setDetailOpen] = useState(false);
@@ -68,8 +69,13 @@ export default function HikesPage() {
     return () => unsub();
   }, [loadUserHikes]);
 
+  const refresh = useCallback(() => {
+    if (currentUser) void loadUserHikes(currentUser);
+  }, [currentUser, loadUserHikes]);
+
   // open uploader modal (for new upload)
   const openUploader = useCallback(() => {
+    setUploaderMounted(true);
     setUploaderOpen(true);
   }, []);
 
@@ -211,7 +217,7 @@ export default function HikesPage() {
           aria-modal="true"
           aria-label="Track detail"
         >
-          <div className="absolute inset-0 bg-black/50" onClick={() => setDetailOpen(false)} />
+          <div className="absolute inset-0 bg-black/50" />
 
           <div
             className="relative w-full max-w-6xl bg-white rounded-t-xl md:rounded-xl shadow-lg p-4 m-4 overflow-auto"
@@ -226,21 +232,22 @@ export default function HikesPage() {
 
             <div>
               {/* Pass registerLoad so TrackDetail can expose a load(hikeId) function to this page */}
-              <TrackDetail registerLoad={registerDetailLoad} />
+              <TrackDetail registerLoad={registerDetailLoad} onSaved={refresh} />
             </div>
           </div>
         </div>
       )}
 
-      {/* TrackUploader modal */}
-      {uploaderOpen && (
+      {/* Stays mounted once opened, so closing it does not discard an unsaved upload */}
+      {uploaderMounted && (
         <div
-          className="fixed inset-0 z-50 flex items-start md:items-center justify-center"
+          key={currentUser?.uid}
+          className={`fixed inset-0 z-50 ${uploaderOpen ? "flex" : "hidden"} items-start md:items-center justify-center`}
           role="dialog"
           aria-modal="true"
           aria-label="Track uploader"
         >
-          <div className="absolute inset-0 bg-black/50" onClick={() => setUploaderOpen(false)} />
+          <div className="absolute inset-0 bg-black/50" />
 
           <div
             className="relative w-full max-w-6xl bg-white rounded-t-xl md:rounded-xl shadow-lg p-4 m-4 overflow-auto"
@@ -254,7 +261,7 @@ export default function HikesPage() {
             </div>
 
             <div>
-              <TrackUploader registerLoad={registerUploaderLoad} />
+              <TrackUploader registerLoad={registerUploaderLoad} onSaved={refresh} />
             </div>
           </div>
         </div>

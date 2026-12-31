@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, User, sendSignInLinkToEmail, ActionCodeSettings, sendEmailVerification, updateProfile, FacebookAuthProvider, signInWithRedirect } from "firebase/auth";
+import { omitUndefined, toUpdate } from "./firestoreData";
 import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, getDoc, query, where, setDoc, updateDoc, orderBy, limit, serverTimestamp } from "firebase/firestore";
 import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 export type { UserProfile } from "@fortamazing/lib/types";
@@ -358,7 +359,7 @@ export const createActivity = async (
   const colRef = activitiesCollectionFor(uid);
   const now = new Date().toISOString();
   const docRef = await addDoc(colRef, {
-    ...data,
+    ...omitUndefined(data),
     ownerId: uid,
     createdAt: serverTimestamp(),
     updatedAt: now,
@@ -392,7 +393,7 @@ export const updateActivity = async (
   data: Partial<ActivityDoc>
 ) => {
   const docRef = doc(db, "users", uid, "activities", activityId);
-  await updateDoc(docRef, { ...data, updatedAt: new Date().toISOString() });
+  await updateDoc(docRef, { ...toUpdate(data), updatedAt: new Date().toISOString() });
 };
 
 export const deleteActivity = async (uid: string, activityId: string) => {
