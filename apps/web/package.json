@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test:rules": "npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-fortamazing \"node --test tests/firestore.rules.test.mjs\"",
+    "test:rules": "FIREBASE_CLI_EXPERIMENTS=webframeworks npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-fortamazing \"node --test tests/firestore.rules.test.mjs\"",
     "export": "next export",
     "prestart": "next build"
   },
