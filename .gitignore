@@ -12,6 +12,7 @@ out/
 
 # Firebase
 .firebase/
+firestore-debug.log
 service-account*.json
 
 # TypeScript build artifacts
